@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Expense Tracker</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      font-family: Poppins, sans-serif;
+      background: linear-gradient(135deg, #b993d6, #8ca6db);
+      text-align: center;
+    }
+    .container {
+      background: white;
+      max-width: 900px;
+      margin: 30px auto;
+      padding: 25px;
+      border-radius: 20px;
+    }
+    input, select, button {
+      padding: 10px;
+      margin: 5px;
+      border-radius: 8px;
+    }
+    button {
+      background: #8ca6db;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+    table {
+      width: 100%;
+      margin-top: 15px;
+      border-collapse: collapse;
+    }
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid #ccc;
+    }
+    th {
+      background: #8ca6db;
+      color: white;
+    }
+  </style>
+</head>
+
+<body>
+
+<h1>💰 Expense Tracker</h1>
+
+<div class="container">
+  <form id="expense-form">
+    <input type="text" id="name" placeholder="Expense Name" required />
+    <input type="number" id="amount" placeholder="Amount" required />
+    <select id="category">
+      <option>Food</option>
+      <option>Travel</option>
+      <option>Shopping</option>
+      <option>Bills</option>
+      <option>Other</option>
+    </select>
+    <button type="submit">Add Expense</button>
+  </form>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Category</th>
+        <th>Amount</th>
+        <th>Date</th>
+      </tr>
+    </thead>
+    <tbody id="expense-table"></tbody>
+  </table>
+</div>
+
+<div class="container">
+  <canvas id="chart"></canvas>
+</div>
+
+<script>
+const username = localStorage.getItem("currentUser");
+let expenses = [];
+
+const tableBody = document.getElementById("expense-table");
+const ctx = document.getElementById("chart").getContext("2d");
+
+const categories = ["Food", "Travel", "Shopping", "Bills", "Other"];
+let totals = [0,0,0,0,0];
+
+const chart = new Chart(ctx, {
+  type: "pie",
+  data: {
+    labels: categories,
+    datasets: [{ data: totals }]
+  }
+});
+
+// FETCH EXPENSES
+function fetchExpenses() {
+  fetch("http://localhost:3000/get-expenses", {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ username })
+  })
+  .then(res => res.json())
+  .then(data => {
+    expenses = data;
+    loadExpenses();
+  });
+}
+
+// LOAD TABLE + CHART
+function loadExpenses() {
+  tableBody.innerHTML = "";
+  totals = [0,0,0,0,0];
+
+  expenses.forEach(exp => {
+    const row = `
+      <tr>
+        <td>${exp.note}</td>
+        <td>${exp.category}</td>
+        <td>₹${exp.amount}</td>
+        <td>${exp.exp_date}</td>
+        <td>
+          <button onclick="editExpense(${exp.id})">✏</button>
+          <button onclick="deleteExpense(${exp.id})">❌</button>
+        </td>
+      </tr>`;
+    tableBody.insertAdjacentHTML("beforeend", row);
+
+    totals[categories.indexOf(exp.category)] += exp.amount;
+  });
+
+  chart.data.datasets[0].data = totals;
+  chart.update();
+}
+
+// ADD EXPENSE
+document.getElementById("expense-form").addEventListener("submit", e => {
+  e.preventDefault();
+
+  fetch("http://localhost:3000/add-expense", {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({
+      username,
+      amount: Number(amount.value),
+      category: category.value,
+      note: name.value,
+      date: new Date().toISOString().split("T")[0]
+    })
+  })
+  .then(res => res.json())
+  .then(data => {
+    if(data.success){
+      fetchExpenses();
+      e.target.reset();
+    }
+  });
+});
+
+// DELETE EXPENSE
+function deleteExpense(id){
+  fetch("http://localhost:3000/delete-expense", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({ id })
+  })
+  .then(res=>res.json())
+  .then(()=>fetchExpenses());
+}
+
+// EDIT EXPENSE
+function editExpense(id){
+  const exp = expenses.find(e => e.id === id);
+
+  const newAmount = prompt("Edit Amount:", exp.amount);
+  const newNote = prompt("Edit Note:", exp.note);
+
+  fetch("http://localhost:3000/edit-expense", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({
+      id,
+      amount: newAmount,
+      note: newNote
+    })
+  })
+  .then(res=>res.json())
+  .then(()=>fetchExpenses());
+}
+
+fetchExpenses();
+</script>
+
+
+</body>
+</html>
+
+
+
